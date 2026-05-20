@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>内控月末核对整车数据</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: #f0f2f5;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            padding: 40px 20px;
+        }
+        .container {
+            max-width: 700px;
+            width: 100%;
+        }
+        .card {
+            background: #fff;
+            border-radius: 12px;
+            box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+            padding: 32px;
+            margin-bottom: 20px;
+        }
+        h1 {
+            font-size: 22px;
+            color: #1a1a1a;
+            margin-bottom: 6px;
+        }
+        .subtitle {
+            color: #666;
+            font-size: 14px;
+            margin-bottom: 24px;
+        }
+        .upload-area {
+            border: 2px dashed #d9d9d9;
+            border-radius: 8px;
+            padding: 40px 20px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s;
+            background: #fafafa;
+        }
+        .upload-area:hover, .upload-area.dragover {
+            border-color: #1677ff;
+            background: #f0f5ff;
+        }
+        .upload-area .icon { font-size: 40px; color: #1677ff; margin-bottom: 12px; }
+        .upload-area p { color: #666; font-size: 14px; }
+        .upload-area .hint { color: #999; font-size: 12px; margin-top: 8px; }
+        .file-list {
+            margin-top: 16px;
+            display: none;
+        }
+        .file-list.show { display: block; }
+        .file-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 8px 12px;
+            background: #f6f8fa;
+            border-radius: 6px;
+            margin-bottom: 6px;
+            font-size: 13px;
+        }
+        .file-item .name { color: #333; }
+        .file-item .badge {
+            font-size: 11px;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-weight: 500;
+        }
+        .badge-a { background: #e6f4ff; color: #1677ff; }
+        .badge-b { background: #f6ffed; color: #52c41a; }
+        .btn {
+            display: inline-block;
+            padding: 10px 28px;
+            border: none;
+            border-radius: 6px;
+            font-size: 15px;
+            cursor: pointer;
+            font-weight: 500;
+            transition: all 0.2s;
+        }
+        .btn-primary {
+            background: #1677ff;
+            color: #fff;
+            width: 100%;
+            margin-top: 16px;
+        }
+        .btn-primary:hover { background: #4096ff; }
+        .btn-primary:disabled {
+            background: #a0c4ff;
+            cursor: not-allowed;
+        }
+        .log-box {
+            background: #1a1a2e;
+            color: #e0e0e0;
+            border-radius: 8px;
+            padding: 16px;
+            font-family: "Consolas", "Courier New", monospace;
+            font-size: 13px;
+            line-height: 1.6;
+            max-height: 300px;
+            overflow-y: auto;
+            white-space: pre-wrap;
+            display: none;
+        }
+        .log-box.show { display: block; }
+        .log-box .info { color: #64d8a4; }
+        .log-box .error { color: #ff6b6b; }
+        .result-box {
+            display: none;
+            margin-top: 16px;
+        }
+        .result-box.show { display: block; }
+        .result-box .title { font-weight: 600; color: #333; margin-bottom: 10px; }
+        .download-link {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 10px 14px;
+            background: #f6ffed;
+            border: 1px solid #b7eb8f;
+            border-radius: 8px;
+            margin-bottom: 8px;
+            text-decoration: none;
+        }
+        .download-link .name { color: #333; font-size: 14px; }
+        .download-link .dl-btn {
+            background: #52c41a;
+            color: #fff;
+            padding: 4px 14px;
+            border-radius: 4px;
+            font-size: 13px;
+            text-decoration: none;
+        }
+        .hidden-input { display: none; }
+        .status-text { font-size: 13px; color: #888; margin-top: 8px; }
+        .error-text { color: #ff4d4f; font-size: 14px; margin-top: 8px; }
+        .progress-bar {
+            height: 4px;
+            background: #e8e8e8;
+            border-radius: 2px;
+            margin-top: 12px;
+            overflow: hidden;
+            display: none;
+        }
+        .progress-bar.show { display: block; }
+        .progress-bar .fill {
+            height: 100%;
+            background: linear-gradient(90deg, #1677ff, #52c41a);
+            width: 0%;
+            transition: width 0.5s;
+            border-radius: 2px;
+        }
+        .progress-bar .fill.running { animation: loading 2s infinite; }
+        @keyframes loading {
+            0% { width: 10%; }
+            50% { width: 60%; }
+            100% { width: 90%; }
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="card">
+        <h1>内控月末核对整车数据</h1>
+        <p class="subtitle">上传月度库存报表和销售数据，自动完成核对</p>
+
+        <div class="upload-area" id="uploadArea">
+            <div class="icon">&#128196;</div>
+            <p>点击此处上传文件，或将文件拖拽到此处</p>
+            <p class="hint">支持 .xlsx / .xls 格式</p>
+        </div>
+        <input type="file" class="hidden-input" id="fileInput" multiple accept=".xls,.xlsx">
+
+        <div class="file-list" id="fileList"></div>
+
+        <button class="btn btn-primary" id="runBtn" disabled>开始对账</button>
+        <div class="status-text" id="statusText"></div>
+        <div class="progress-bar" id="progressBar"><div class="fill running" id="progressFill"></div></div>
+        <div class="error-text" id="errorText"></div>
+    </div>
+
+    <div class="card">
+        <div class="log-box" id="logBox"></div>
+        <div class="result-box" id="resultBox"></div>
+    </div>
+</div>
+
+<script>
+let sessionId = null;
+let uploadedFiles = [];
+
+const uploadArea = document.getElementById('uploadArea');
+const fileInput = document.getElementById('fileInput');
+const fileList = document.getElementById('fileList');
+const runBtn = document.getElementById('runBtn');
+const statusText = document.getElementById('statusText');
+const progressBar = document.getElementById('progressBar');
+const progressFill = document.getElementById('progressFill');
+const errorText = document.getElementById('errorText');
+const logBox = document.getElementById('logBox');
+const resultBox = document.getElementById('resultBox');
+
+uploadArea.addEventListener('click', () => fileInput.click());
+uploadArea.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    uploadArea.classList.add('dragover');
+});
+uploadArea.addEventListener('dragleave', () => {
+    uploadArea.classList.remove('dragover');
+});
+uploadArea.addEventListener('drop', (e) => {
+    e.preventDefault();
+    uploadArea.classList.remove('dragover');
+    if (e.dataTransfer.files.length > 0) {
+        fileInput.files = e.dataTransfer.files;
+        handleFiles(e.dataTransfer.files);
+    }
+});
+fileInput.addEventListener('change', () => {
+    if (fileInput.files.length > 0) {
+        handleFiles(fileInput.files);
+    }
+});
+
+function handleFiles(files) {
+    sessionId = null;
+    uploadedFiles = [];
+    errorText.textContent = '';
+    logBox.classList.remove('show');
+    resultBox.classList.remove('show');
+    runBtn.disabled = true;
+    statusText.textContent = '正在上传文件...';
+    progressBar.classList.add('show');
+    progressFill.classList.add('running');
+
+    const formData = new FormData();
+    let validCount = 0;
+    for (const f of files) {
+        const ext = f.name.split('.').pop().toLowerCase();
+        if (ext === 'xls' || ext === 'xlsx') {
+            formData.append('files', f);
+            validCount++;
+        }
+    }
+
+    if (validCount < 2) {
+        statusText.textContent = '';
+        progressBar.classList.remove('show');
+        errorText.textContent = '请至少上传2个文件（1个库存文件 + 至少1个销量文件）';
+        return;
+    }
+
+    fetch('/api/upload', { method: 'POST', body: formData })
+        .then(r => r.json())
+        .then(data => {
+            sessionId = data.session_id;
+            uploadedFiles = data.files;
+            showFileList(data.files);
+            statusText.textContent = `已上传 ${data.files.length} 个文件，点击 "开始对账" 运行`;
+            progressBar.classList.remove('show');
+            runBtn.disabled = false;
+        })
+        .catch(err => {
+            statusText.textContent = '';
+            progressBar.classList.remove('show');
+            errorText.textContent = '上传失败: ' + err.message;
+        });
+}
+
+function showFileList(files) {
+    fileList.innerHTML = '';
+    fileList.classList.add('show');
+    files.forEach(f => {
+        const div = document.createElement('div');
+        div.className = 'file-item';
+        div.innerHTML = `<span class="name">${f}</span>`;
+        fileList.appendChild(div);
+    });
+}
+
+runBtn.addEventListener('click', () => {
+    if (!sessionId) return;
+    runBtn.disabled = true;
+    errorText.textContent = '';
+    resultBox.classList.remove('show');
+    logBox.classList.add('show');
+    logBox.innerHTML = '';
+    statusText.textContent = '正在运行对账...';
+    progressBar.classList.add('show');
+    progressFill.classList.add('running');
+
+    const formData = new FormData();
+    formData.append('session_id', sessionId);
+
+    fetch('/api/run', { method: 'POST', body: formData })
+        .then(r => r.json())
+        .then(data => {
+            progressBar.classList.remove('show');
+            logBox.innerHTML = data.logs.map(l => `<span class="info">${escapeHtml(l)}</span>`).join('\n');
+            logBox.scrollTop = logBox.scrollHeight;
+
+            if (data.success) {
+                statusText.textContent = `对账完成，共生成 ${data.files.length} 个结果文件`;
+                showResults(data.files, data.session_id);
+            } else {
+                statusText.textContent = '对账失败';
+                errorText.textContent = data.error || '未知错误';
+            }
+            runBtn.disabled = false;
+        })
+        .catch(err => {
+            progressBar.classList.remove('show');
+            statusText.textContent = '请求失败';
+            errorText.textContent = err.message;
+            runBtn.disabled = false;
+        });
+});
+
+function showResults(files, sid) {
+    resultBox.classList.add('show');
+    resultBox.innerHTML = '<div class="title">核对结果文件：</div>';
+    files.forEach(f => {
+        const a = document.createElement('a');
+        a.className = 'download-link';
+        a.href = `/api/download/${sid}/${encodeURIComponent(f)}`;
+        a.innerHTML = `<span class="name">${f}</span><span class="dl-btn">下载</span>`;
+        resultBox.appendChild(a);
+    });
+}
+
+function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+}
+</script>
+</body>
+</html>
